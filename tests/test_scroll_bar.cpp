@@ -110,7 +110,7 @@ void TestDragKeepsGrabPoint() {
 void TestPointerUpEndsDrag() {
     ScrollBarControl bar = VerticalBar();
     UIScrollViewComponent view = VerticalView(0.0f);
-    bar.PointerDown({5.0f, 25.0f}, view);
+    static_cast<void>(bar.PointerDown({5.0f, 25.0f}, view));  // Resultado nao usado: o teste so mede o efeito no estado.
     bar.PointerUp();
     CHECK(!bar.Dragging());
     CHECK(!bar.PointerMove({5.0f, 150.0f}, view));

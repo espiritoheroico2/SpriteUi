@@ -1295,7 +1295,7 @@ Image ColorPickerScene(const Txt::TruetypeAtlas& atlas) {
     const W::ColorPickerLayout layout = W::LayoutColorPicker(SU::Rect{{20.0f, 20.0f}, {240.0f, 320.0f}}, style);
 
     W::ColorPickerControl picker(SU::Vec4{0.2f, 0.5f, 0.9f, 0.7f});
-    picker.SetColor(SU::Vec4{0.95f, 0.45f, 0.1f, 0.4f});
+    static_cast<void>(picker.SetColor(SU::Vec4{0.95f, 0.45f, 0.1f, 0.4f}));  // Resultado nao usado: o teste so mede o efeito no estado.
 
     Elm::ElementTree tree;
     const SU::UIHandle root = tree.Create<Elm::Element>(SU::InvalidUIHandle);

@@ -22,6 +22,7 @@ add_library(SpriteUI
     src/Layout/LayoutTree.cpp
     src/Layout/LayoutBridge.cpp
     src/Text/DebugShaper.cpp
+    src/Text/FontAtlasCache.cpp
     src/Text/FontRegistry.cpp
     src/Text/LineBreak.cpp
     src/Text/TextLayout.cpp
@@ -45,6 +46,9 @@ add_library(SpriteUI
     src/Widgets/Controls.cpp
     src/Widgets/StylePresets.cpp
     src/Widgets/Graphs.cpp
+    src/Widgets/WindowFrame.cpp
+    src/Widgets/WindowFramePaint.cpp
+    src/Widgets/WindowFrameTheme.cpp
     src/Widgets/Popup.cpp
     src/Widgets/FloatingWindows.cpp
     src/Core/RefreshPolicy.cpp
@@ -69,6 +73,9 @@ add_library(SpriteUI
     src/Elements/MenuBar.cpp
     src/Elements/Image.cpp
     src/Elements/Graph.cpp
+    src/Elements/Splitter.cpp
+    src/Widgets/DockGuides.cpp
+    src/Text/UIScale.cpp
 )
 add_library(SpriteUi::SpriteUI ALIAS SpriteUI)
 
@@ -134,6 +141,7 @@ endif()
 if(SPRITEUI_WITH_TEXT_STB)
     add_library(SpriteUI_TextStb
         src/Text/TruetypeAtlas.cpp
+        src/Text/TextShaper.cpp
     )
     add_library(SpriteUi::TextStb ALIAS SpriteUI_TextStb)
     target_compile_features(SpriteUI_TextStb PUBLIC cxx_std_20)
@@ -270,6 +278,10 @@ if(SPRITEUI_BUILD_TESTS)
     target_link_libraries(spriteui_dock_tests PRIVATE SpriteUi::SpriteUI)
     add_test(NAME SpriteUI.DockInteraction COMMAND spriteui_dock_tests)
 
+    add_executable(spriteui_layers_input_tests tests/test_layers_and_input.cpp)
+    target_link_libraries(spriteui_layers_input_tests PRIVATE SpriteUi::SpriteUI)
+    add_test(NAME SpriteUI.LayersAndInput COMMAND spriteui_layers_input_tests)
+
     # Camada L4 (campo de texto): edicao, selecao, UTF-8, desfazer e persistencia do texto.
     add_executable(spriteui_text_edit_tests tests/test_text_edit.cpp)
     target_link_libraries(spriteui_text_edit_tests PRIVATE SpriteUi::SpriteUI)
@@ -289,6 +301,18 @@ if(SPRITEUI_BUILD_TESTS)
     add_executable(spriteui_font_registry_tests tests/test_font_registry.cpp)
     target_link_libraries(spriteui_font_registry_tests PRIVATE SpriteUi::SpriteUI)
     add_test(NAME SpriteUI.FontRegistry COMMAND spriteui_font_registry_tests)
+    # Politica de resolucao do atlas bitmap (BitmapRasterPolicy.hpp): buckets, DPI e O configuravel.
+    add_executable(spriteui_bitmap_raster_policy_tests tests/test_bitmap_raster_policy.cpp)
+    target_link_libraries(spriteui_bitmap_raster_policy_tests PRIVATE SpriteUi::SpriteUI)
+    add_test(NAME SpriteUI.BitmapRasterPolicy COMMAND spriteui_bitmap_raster_policy_tests)
+    # Derivacao da flag do shader a partir do formato do atlas (FontRenderMetadata.hpp).
+    add_executable(spriteui_font_render_metadata_tests tests/test_font_render_metadata.cpp)
+    target_link_libraries(spriteui_font_render_metadata_tests PRIVATE SpriteUi::SpriteUI)
+    add_test(NAME SpriteUI.FontRenderMetadata COMMAND spriteui_font_render_metadata_tests)
+    # Cache de atlas por FontAtlasKey: reuso, limite de entradas e bytes, e eviction que respeita uso.
+    add_executable(spriteui_font_atlas_cache_tests tests/test_font_atlas_cache.cpp)
+    target_link_libraries(spriteui_font_atlas_cache_tests PRIVATE SpriteUi::SpriteUI)
+    add_test(NAME SpriteUI.FontAtlasCache COMMAND spriteui_font_atlas_cache_tests)
     # Camada L0 (layout): padroes de construcao (LayoutPatterns.hpp) medidos pelo LayoutTree.
     add_executable(spriteui_layout_pattern_tests tests/test_layout_patterns.cpp)
     target_include_directories(spriteui_layout_pattern_tests PRIVATE tests)
@@ -394,6 +418,11 @@ if(SPRITEUI_BUILD_TESTS)
     add_executable(spriteui_window_panel_tests tests/test_window_panel.cpp)
     target_link_libraries(spriteui_window_panel_tests PRIVATE SpriteUi::SpriteUI)
     add_test(NAME SpriteUI.WindowPanel COMMAND spriteui_window_panel_tests)
+
+    # Moldura de janela (WindowFrame.hpp, WindowFramePaint.hpp): geometria, botoes, aba, raio, rolagem e itens.
+    add_executable(spriteui_window_frame_tests tests/test_window_frame.cpp)
+    target_link_libraries(spriteui_window_frame_tests PRIVATE SpriteUi::SpriteUI)
+    add_test(NAME SpriteUI.WindowFrame COMMAND spriteui_window_frame_tests)
 
     # Barra de menus (MenuBar.hpp): cascata, Escape por nivel, Alt, atraso de submenu, atalhos e rolagem.
     add_executable(spriteui_menu_bar_tests tests/test_menu_bar.cpp)

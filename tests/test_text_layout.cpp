@@ -502,12 +502,62 @@ void RunTextWrapLayoutTests() {
     TestRenderItemsFollowTheCaretOrigin();
 }
 
+// Contrato logico -> fisico (DPI). Layout, caret e hit-test trabalham so em coordenadas logicas: o DPI
+// nao muda nenhum deles. A unica conversao para pixels de tela no core e o alinhamento de glifo em
+// GenerateTextRenderItems (arredonda no grid de devicePixelScale e volta para logico). O backend multiplica
+// por DPI uma vez, no FramePacket. Exemplo de jogo: um HUD em 150% escreve "Vida 80" na mesma posicao
+// logica que em 100%; so os glifos mudam de meio pixel fisico, nunca de posicao logica.
+void TestLogicalToPhysicalContract() {
+    const std::string text = "abcdef";
+    const FontMetrics m = Metrics();
+    const auto glyphs = ShapeDebug(text, m, Shaper());
+    TextLayoutConfig config;
+    config.fontSize = 10.0f;
+    config.wrap = TextWrap::None;
+
+    // 1. O layout nao depende da escala: mesmos quads, mesmo caret e mesmo hit-test.
+    TextLayoutConfig atOne = config;
+    atOne.devicePixelScale = 1.0f;
+    TextLayoutConfig atTwo = config;
+    atTwo.devicePixelScale = 2.0f;
+    const auto one = LayoutText(text, glyphs, m, atOne);
+    const auto two = LayoutText(text, glyphs, m, atTwo);
+    CHECK(one.quads.size() == two.quads.size());
+    if (one.quads.size() != two.quads.size()) return;
+    for (std::size_t i = 0; i < one.quads.size(); ++i) {
+        CHECK(Near(one.quads[i].bounds.position.x, two.quads[i].bounds.position.x));
+        CHECK(Near(one.quads[i].bounds.size.x, two.quads[i].bounds.size.x));
+    }
+    CHECK(Near(GetCaretRect(one, 3).position.x, GetCaretRect(two, 3).position.x));
+    CHECK(FindInsertionOffset(one, Vec2{7.2f, 3.0f}) == FindInsertionOffset(two, Vec2{7.2f, 3.0f}));
+
+    // 2. Os itens ficam no grid fisico (x * 2 inteiro) e a no maximo meio pixel fisico (1/4 logico) do ponto logico.
+    UILayoutRect rect;
+    rect.resolvedPosition = {10.3f, 4.7f};
+    const auto items = GenerateTextRenderItems(two, rect, Vec4{1.0f, 1.0f, 1.0f, 1.0f}, 1u, Rendering::NoClipIndex, 0.0f,
+                                               0, UIHandle{1, 1});
+    CHECK(items.size() == two.quads.size());
+    if (items.size() != two.quads.size()) return;
+    for (std::size_t i = 0; i < items.size(); ++i) {
+        const Vec2 snapped = items[i].layout.resolvedPosition;
+        const Vec2 logical = rect.resolvedPosition + two.quads[i].bounds.position;
+        CHECK(Near(snapped.x * 2.0f, std::round(snapped.x * 2.0f), 1.0e-3f));
+        CHECK(Near(snapped.y * 2.0f, std::round(snapped.y * 2.0f), 1.0e-3f));
+        CHECK(std::fabs(snapped.x - logical.x) <= 0.25f + 1.0e-4f);
+        CHECK(std::fabs(snapped.y - logical.y) <= 0.25f + 1.0e-4f);
+        // 3. O alinhamento nao escala o tamanho: continua o tamanho logico do quad.
+        CHECK(Near(items[i].layout.resolvedSize.x, two.quads[i].bounds.size.x));
+        CHECK(Near(items[i].layout.resolvedSize.y, two.quads[i].bounds.size.y));
+    }
+}
+
 void RunCaretAndHitTests() {
     TestCaretRectUsesPenOrigin();
     TestCaretAtWrapBoundariesAndNewlines();
     TestFindInsertionOffsetPicksNearestCaretStop();
     TestInsertionOffsetRoundTrip();
     TestClickPastEndOfSoftWrappedLineStaysOnThatLine();
+    TestLogicalToPhysicalContract();
 }
 
 } // namespace SpriteUiTests

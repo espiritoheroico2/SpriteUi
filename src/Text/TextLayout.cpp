@@ -15,6 +15,7 @@ struct LayoutScale {
     float font = 1.0f; // font units -> layout units
     float lineHeight = 0.0f;
     float ascent = 0.0f;
+    float devicePixelScale = 0.0f; // 0 = sem alinhamento a pixel de tela
 };
 
 struct LineInfo {
@@ -41,7 +42,17 @@ struct LineInfo {
         IsFinite(config.lineHeightMultiplier) ? std::max(0.1f, config.lineHeightMultiplier) : 1.0f;
     scale.lineHeight = metrics.GetLineHeight() * scale.font * multiplier;
     scale.ascent = metrics.ascent * scale.font;
+    scale.devicePixelScale =
+        (config.devicePixelScale > 0.0f && IsFinite(config.devicePixelScale)) ? config.devicePixelScale : 0.0f;
     return scale;
+}
+
+// Arredonda um ponto logico para o pixel de tela mais proximo. Exemplo: com escala 1.5, 10.3 vira 10.0,
+// porque 10.3 * 1.5 = 15.45 arredonda para 15, e 15 / 1.5 = 10. Escala <= 0 devolve o ponto sem mexer.
+[[nodiscard]] Vec2 SnapToDevicePixels(Vec2 point, float devicePixelScale) noexcept {
+    if (devicePixelScale <= 0.0f) return point;
+    return {std::round(point.x * devicePixelScale) / devicePixelScale,
+            std::round(point.y * devicePixelScale) / devicePixelScale};
 }
 
 // Quad for one glyph whose pen is at penX on a line whose top is lineTop. glyph.yOffset (HarfBuzz
@@ -107,6 +118,7 @@ void FinalizeLines(TextLayoutResult& result, const std::vector<LineInfo>& lines,
     result.lineHeight = scale.lineHeight;
     result.containerWidth = containerWidth;
     result.alignment = config.alignment;
+    result.devicePixelScale = scale.devicePixelScale;
     result.lineCount = lines.size();
 }
 
@@ -518,7 +530,8 @@ GenerateTextRenderItems(const TextLayoutResult& layout, const UILayoutRect& rect
 
         Rendering::UIRenderItem item;
         item.handle = owner;
-        item.layout.resolvedPosition = rect.resolvedPosition + quad.bounds.position;
+        item.layout.resolvedPosition = SnapToDevicePixels(rect.resolvedPosition + quad.bounds.position,
+                                                          layout.devicePixelScale);
         item.layout.resolvedSize = quad.bounds.size;
         item.layout.visible = rect.visible;
 

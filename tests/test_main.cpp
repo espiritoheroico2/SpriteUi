@@ -407,7 +407,7 @@ void TestClickRulesAndCancel() {
     down.pointerPositionLogical = {20, 20};
     down.primaryPressed = true;
     down.primaryDown = true;
-    sameTarget.Process(down, targets);
+    static_cast<void>(sameTarget.Process(down, targets));  // Resultado nao usado: o teste so mede o efeito no estado.
     UIInputSnapshot up = down;
     up.frameId = 2;
     up.primaryPressed = false;
@@ -417,13 +417,13 @@ void TestClickRulesAndCancel() {
 
     // Down inside, Up outside the target: no Click.
     UIEventRouter releasedOutside;
-    releasedOutside.Process(down, targets);
+    static_cast<void>(releasedOutside.Process(down, targets));  // Resultado nao usado: o teste so mede o efeito no estado.
     up.pointerPositionLogical = {300, 300};
     CHECK(!ContainsEvent(releasedOutside.Process(up, targets), UIEventType::Click));
 
     // Cancel never produces Click.
     UIEventRouter cancelled;
-    cancelled.Process(down, targets);
+    static_cast<void>(cancelled.Process(down, targets));  // Resultado nao usado: o teste so mede o efeito no estado.
     UIInputSnapshot cancel = up;
     cancel.frameId = 3;
     cancel.pointerPositionLogical = {20, 20};
@@ -450,18 +450,18 @@ void TestHoldIsDerivedFromFrameTime() {
     frame.frameTimeSeconds = 10.0;
     frame.primaryPressed = true;
     frame.primaryDown = true;
-    router.Process(frame, targets);
+    static_cast<void>(router.Process(frame, targets));  // Resultado nao usado: o teste so mede o efeito no estado.
     CHECK(!router.GetState().holdActive);
 
     frame.frameId = 2;
     frame.frameTimeSeconds = 10.1;
     frame.primaryPressed = false;
-    router.Process(frame, targets);
+    static_cast<void>(router.Process(frame, targets));  // Resultado nao usado: o teste so mede o efeito no estado.
     CHECK(!router.GetState().holdActive);
 
     frame.frameId = 3;
     frame.frameTimeSeconds = 10.25;
-    router.Process(frame, targets);
+    static_cast<void>(router.Process(frame, targets));  // Resultado nao usado: o teste so mede o efeito no estado.
     CHECK(router.GetState().holdActive);
 
     frame.frameId = 4;
@@ -480,10 +480,10 @@ void TestHoldIsDerivedFromFrameTime() {
     invalid.primaryPressed = true;
     invalid.primaryDown = true;
     invalid.frameTimeSeconds = std::numeric_limits<double>::quiet_NaN();
-    invalidTime.Process(invalid, targets);
+    static_cast<void>(invalidTime.Process(invalid, targets));  // Resultado nao usado: o teste so mede o efeito no estado.
     invalid.frameId = 2;
     invalid.primaryPressed = false;
-    invalidTime.Process(invalid, targets);
+    static_cast<void>(invalidTime.Process(invalid, targets));  // Resultado nao usado: o teste so mede o efeito no estado.
     CHECK(!invalidTime.GetState().holdActive);
 }
 
@@ -617,7 +617,7 @@ void TestReviewRegressions() {
         const auto items =
             GenerateTextRenderItems(layout, rect, {1, 1, 1, 1}, 1, NoClipIndex, 0.0f, 0, UIHandle{7, 1});
         CHECK(RenderExtractor{}.Build(1, items).instances.size() == 1);
-        CHECK(items[0].flags == Rendering::FlagMsdfText);
+        CHECK(items[0].flags == Rendering::FlagBitmapText);   // Padrao: atlas bitmap, nao MSDF.
         const auto bitmapItems = GenerateTextRenderItems(layout, rect, {1, 1, 1, 1}, 1, NoClipIndex, 0.0f, 0,
                                                          UIHandle{7, 1}, Rendering::FlagBitmapText);
         CHECK(bitmapItems[0].flags == Rendering::FlagBitmapText);
@@ -1175,7 +1175,7 @@ static void TestFontMetricsAndTextLayout() {
     auto renderItems = GenerateTextRenderItems(layout, rect, {1, 1, 1, 1}, 5);
     CHECK(renderItems.size() == 3);
     CHECK(renderItems[0].textureSlice == 5);
-    CHECK(renderItems[0].flags == 0x2);
+    CHECK(renderItems[0].flags == Rendering::FlagBitmapText);   // Padrao: atlas bitmap.
     CHECK(Near(renderItems[0].layout.resolvedPosition.x, 100.0f + layout.quads[0].bounds.position.x));
 }
 
@@ -1234,10 +1234,20 @@ static void TestWidgetsAndWindowInteraction() {
     UIPointerRoutingState routing;
     UIHandle winHandle{42, 1};
 
-    // Click on titlebar
+    // Clique no meio do titulo nao arrasta: so o grip (icone a esquerda) inicia o arraste.
+    UIInputSnapshot clickMiddleTitle;
+    clickMiddleTitle.frameId = 1;
+    clickMiddleTitle.pointerPositionLogical = {100.0f, 60.0f};
+    clickMiddleTitle.primaryPressed = true;
+    clickMiddleTitle.primaryDown = true;
+    CHECK(!ProcessWindowInteraction(window, layout, transform, clickMiddleTitle, routing, winHandle));
+    CHECK(!window.isDragging);
+    routing.capturedEntity = InvalidUIHandle;
+
+    // Clique no grip (dentro dos 14 px a esquerda do titulo)
     UIInputSnapshot clickTitle;
     clickTitle.frameId = 1;
-    clickTitle.pointerPositionLogical = {100.0f, 60.0f}; // Inside titlebar
+    clickTitle.pointerPositionLogical = {56.0f, 60.0f};
     clickTitle.primaryPressed = true;
     clickTitle.primaryDown = true;
     CHECK(ProcessWindowInteraction(window, layout, transform, clickTitle, routing, winHandle));
@@ -1312,6 +1322,8 @@ static void TestLayoutSceneBridge() {
 
     ElementVisual childVis;
     childVis.tintPremultipliedLinear = {0.8f, 0.2f, 0.2f, 1.0f};
+    childVis.flags = Rendering::FlagRoundedPanel;
+    childVis.cornerRadius = 7.f;
     bridge.SetVisual(child, childVis);
 
     auto result = bridge.Extract(tree);
@@ -1319,6 +1331,8 @@ static void TestLayoutSceneBridge() {
     CHECK(result.hitTargets.size() == 2);
     CHECK(result.clipHierarchy.valid);
     CHECK(result.clipHierarchy.effectiveRects.size() == 1);
+    CHECK(result.renderItems[1].flags == Rendering::FlagRoundedPanel);
+    CHECK(Near(result.renderItems[1].cornerRadius, 7.f));
     // Child should inherit clip index from container
     CHECK(result.renderItems[1].clipIndex == 0);
     CHECK(result.hitTargets[1].clipEnabled);

@@ -55,6 +55,9 @@ struct TextLayoutConfig {
     float lineHeightMultiplier = 1.0f;
     TextAlignment alignment = TextAlignment::Left;
     TextWrap wrap = TextWrap::None;
+    // Pixels de tela por unidade logica (1.0 = sem escala; 1.5 = tela a 150%). A origem de cada glifo e
+    // alinhada a esse grid de pixels na hora de gerar os itens de desenho. Zero ou negativo desliga o alinhamento.
+    float devicePixelScale = 1.0f;
 };
 
 struct TextLayoutResult {
@@ -66,6 +69,7 @@ struct TextLayoutResult {
     float lineHeight = 0.0f;     // Height of one line box (also valid for empty layouts).
     float containerWidth = 0.0f; // Width used for alignment.
     TextAlignment alignment = TextAlignment::Left;
+    float devicePixelScale = 0.0f;   // Copiado da config (0 = sem alinhamento a pixel).
 };
 
 // Glyph-only layout (legacy overload). Without the source text there is no way to know which
@@ -102,11 +106,14 @@ struct TextLayoutResult {
 [[nodiscard]] std::uint32_t FindClusterAtPosition(const TextLayoutResult& layout, Vec2 localPos) noexcept;
 
 // Converts layout quads into standard UIRenderItem entries for GPU extraction.
+// renderFlags diz ao shader como ler o atlas. O padrao e FlagBitmapText (cobertura no canal R), que e o
+// formato produzido por BuildTruetypeAtlas. Passe FlagMsdfText somente para um atlas MSDF real.
+// Use TextFlagForAtlas (FontRenderMetadata.hpp) para derivar a flag a partir do proprio atlas.
 [[nodiscard]] std::vector<Rendering::UIRenderItem> GenerateTextRenderItems(
     const TextLayoutResult& layout, const UILayoutRect& rect, Vec4 colorPremultiplied,
     std::uint32_t atlasTextureSlice, std::uint32_t clipIndex = Rendering::NoClipIndex, float zOrder = 0.0f,
     std::uint64_t basePaintOrder = 0,
     UIHandle owner = {}, // Handle valido e obrigatorio para o RenderExtractor aceitar os itens.
-    std::uint32_t renderFlags = Rendering::FlagMsdfText);
+    std::uint32_t renderFlags = Rendering::FlagBitmapText);
 
 } // namespace ToolEngine::SpriteUi::Text

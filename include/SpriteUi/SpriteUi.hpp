@@ -27,6 +27,7 @@
 #include "SpriteUi/Rendering/PanelSdf.hpp"
 #include "SpriteUi/Rendering/RenderFlags.hpp"
 #include "SpriteUi/Rendering/SpriteInstanceGPU.hpp"
+#include "SpriteUi/Text/BitmapRasterPolicy.hpp"
 #include "SpriteUi/Text/DebugShaper.hpp"
 #include "SpriteUi/Text/FontMetrics.hpp"
 #include "SpriteUi/Text/GlyphInstance.hpp"

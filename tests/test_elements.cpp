@@ -307,8 +307,9 @@ void TestTextFieldScrollTransitions() {
     field.Edit().InsertText(text);
     const Rect content = field.ContentRect();
     const TextFieldStyle style;
-    const auto longLayout = SyntheticText::Layout(text, 20.0f);
+    auto longLayout = SyntheticText::Layout(text, 20.0f);
     const auto emptyLayout = SyntheticText::Layout("", 20.0f);
+    longLayout.devicePixelScale = 0.0f;   // Sem alinhamento a pixel: o teste mede a aritmetica de rolagem (fracionaria).
     // Origem do texto na tela: x do primeiro glifo menos o bearing dele. Sem foco e sem rolagem, e o padding.
     auto textOriginX = [&]() {
         const auto items = BuildTextFieldItems(field, style, longLayout, emptyLayout, content, TextTarget{}, 0);
@@ -624,7 +625,8 @@ void TestSliderPointerMapping() {
 // Rotulo: alinhamento dentro da area util e recorte. Texto sintetico de 3 caracteres = 30 px de largura.
 void TestLabelAlignment() {
     const std::string text = "abc";
-    const auto layout = SyntheticText::Layout(text, 20.0f);
+    auto layout = SyntheticText::Layout(text, 20.0f);
+    layout.devicePixelScale = 0.0f;   // Sem alinhamento a pixel: o teste mede a aritmetica do alinhamento.
     CHECK(Near(layout.size.x, 30.0f));
     const float lineHeight = layout.lineHeight;
     const Rect content{{0, 0}, {100, 40}};

@@ -78,7 +78,7 @@ std::size_t CountWithTint(const std::vector<Rendering::UIRenderItem>& items, Vec
 std::size_t CountGlyphs(const std::vector<Rendering::UIRenderItem>& items) {
     std::size_t n = 0;
     for (const auto& item : items) {
-        if ((item.flags & Rendering::FlagMsdfText) != 0u) ++n;
+        if ((item.flags & (Rendering::FlagMsdfText | Rendering::FlagBitmapText)) != 0u) ++n;   // Glifo de texto, qualquer modo.
     }
     return n;
 }

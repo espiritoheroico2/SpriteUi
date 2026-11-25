@@ -6,7 +6,9 @@
 #include "SpriteUi/Rendering/RenderListCache.hpp"
 #include "SpriteUi/Rendering/Sprite.hpp"
 
+#include <array>
 #include <cstdio>
+#include <stdexcept>
 #include <vector>
 
 namespace {
@@ -100,6 +102,33 @@ void TestCacheRebuildsOnlyDirtyNode() {
     CHECK(items[2].tintPremultipliedLinear.x == 0.5f);
 }
 
+void TestCacheUpdatesSameSizeInPlace() {
+    R::RenderListCache cache;
+    cache.Reset(4);
+    std::array<float, 4> tints{0.1f, 0.2f, 0.3f, 0.4f};
+    const auto builder = [&](std::size_t node, std::vector<R::UIRenderItem>& out) {
+        out = NodeItems(node, tints[node]);
+    };
+
+    cache.Update(builder);
+    const auto& initial = cache.Update(builder);
+    const auto* stableItem = &initial[2];
+
+    tints[0] = 0.8f;
+    tints[2] = 0.9f;
+    cache.MarkDirty(0);
+    cache.MarkDirty(2);
+    const auto& updated = cache.Update(builder);
+
+    CHECK(&updated[2] == stableItem);
+    CHECK(cache.LastRebuildCount() == 2);
+    CHECK(updated.size() == 4);
+    CHECK(updated[0].tintPremultipliedLinear.x == 0.8f);
+    CHECK(updated[1].tintPremultipliedLinear.x == 0.2f);
+    CHECK(updated[2].tintPremultipliedLinear.x == 0.9f);
+    CHECK(updated[3].tintPremultipliedLinear.x == 0.4f);
+}
+
 void TestCacheHandlesNodeSizeChange() {
     R::RenderListCache cache;
     cache.Reset(2);
@@ -123,13 +152,120 @@ void TestCacheHandlesNodeSizeChange() {
     CHECK(items.back().handle.Pack() == (UIHandle{2, 1}).Pack());
 }
 
+
+void TestCacheCommitsMultipleStructuralChangesTogether() {
+    R::RenderListCache cache;
+    cache.Reset(3);
+    std::array<std::size_t, 3> counts{1, 1, 1};
+    const auto builder = [&](std::size_t node, std::vector<R::UIRenderItem>& out) {
+        for (std::size_t i = 0; i < counts[node]; ++i) {
+            out.push_back(R::MakeSolidRect(
+                UIHandle{static_cast<std::uint32_t>(node + 1), 1}, {},
+                {static_cast<float>(node + 1), 0.0f, 0.0f, 1.0f}));
+        }
+    };
+
+    CHECK(cache.Update(builder).size() == 3);
+    counts = {3, 0, 2};
+    cache.MarkDirty(0);
+    cache.MarkDirty(1);
+    cache.MarkDirty(2);
+    const auto& items = cache.Update(builder);
+
+    CHECK(items.size() == 5);
+    CHECK(cache.LastRebuildCount() == 3);
+    CHECK(items[0].handle.Pack() == (UIHandle{1, 1}).Pack());
+    CHECK(items[2].handle.Pack() == (UIHandle{1, 1}).Pack());
+    CHECK(items[3].handle.Pack() == (UIHandle{3, 1}).Pack());
+    CHECK(items[4].handle.Pack() == (UIHandle{3, 1}).Pack());
+}
+
+void TestCacheBuilderFailureDoesNotPublishPartialUpdate() {
+    R::RenderListCache cache;
+    cache.Reset(2);
+    float tint = 0.25f;
+    const auto initialBuilder = [&](std::size_t node, std::vector<R::UIRenderItem>& out) {
+        out = NodeItems(node, tint);
+    };
+    const auto& initial = cache.Update(initialBuilder);
+    const float originalTint = initial[0].tintPremultipliedLinear.x;
+
+    tint = 0.9f;
+    cache.MarkDirty(0);
+    cache.MarkDirty(1);
+    bool threw = false;
+    try {
+        cache.Update([&](std::size_t node, std::vector<R::UIRenderItem>& out) {
+            out = NodeItems(node, tint);
+            if (node == 1) throw std::runtime_error("simulated builder failure");
+        });
+    } catch (const std::runtime_error&) {
+        threw = true;
+    }
+
+    CHECK(threw);
+    CHECK(cache.LastRebuildCount() == 0);
+    CHECK(cache.Update(initialBuilder).size() == 2);
+    CHECK(cache.LastRebuildCount() == 2);
+    CHECK(cache.Update(initialBuilder)[0].tintPremultipliedLinear.x == 0.9f);
+    CHECK(originalTint == 0.25f);
+}
+
+void TestBuildIntoReusesStorageAndClearsData() {
+    std::vector<R::UIRenderItem> items;
+    for (std::uint32_t i = 0; i < 8; ++i) {
+        auto item = R::MakeSolidRect(UIHandle{i + 1, 1}, {}, {1.0f, 1.0f, 1.0f, 1.0f});
+        item.paintOrder = i;
+        items.push_back(item);
+    }
+
+    R::FramePacket packet;
+    R::RenderExtractionScratch scratch;
+    R::RenderExtractor extractor;
+    const std::vector<R::ClipRectGPU> clips{R::ClipRectGPU{0, 0, 10, 10}};
+    extractor.BuildInto(packet, 1, items, nullptr, clips, &scratch);
+    const auto instanceCapacity = packet.instances.capacity();
+    const auto batchCapacity = packet.batches.capacity();
+    const auto clipCapacity = packet.clipRects.capacity();
+    const auto scratchCapacity = scratch.ordered.capacity();
+
+    items.resize(1);
+    extractor.BuildInto(packet, 2, items, nullptr, {}, &scratch);
+    CHECK(packet.frameId == 2);
+    CHECK(packet.instances.size() == 1 && packet.batches.size() == 1 && packet.clipRects.empty());
+    CHECK(packet.instances.capacity() == instanceCapacity);
+    CHECK(packet.batches.capacity() == batchCapacity);
+    CHECK(packet.clipRects.capacity() == clipCapacity);
+    CHECK(scratch.ordered.capacity() == scratchCapacity);
+    CHECK(R::IsFramePacketValid(packet));
+}
+
+void TestBuildIntoPreservesPaintOrder() {
+    auto first = R::MakeSolidRect(UIHandle{1, 1}, {}, {1.0f, 1.0f, 1.0f, 1.0f});
+    auto second = R::MakeSolidRect(UIHandle{2, 1}, {}, {1.0f, 1.0f, 1.0f, 1.0f});
+    first.paintOrder = 2;
+    second.paintOrder = 1;
+    const std::vector<R::UIRenderItem> items{first, second};
+
+    R::FramePacket packet;
+    R::RenderExtractionScratch scratch;
+    R::RenderExtractor{}.BuildInto(packet, 1, items, nullptr, {}, &scratch);
+    CHECK(packet.instances.size() == 2);
+    CHECK(packet.instances[0].transformRow0[2] == second.layout.resolvedPosition.x);
+}
+
 } // namespace
 
 int main() {
     TestTextureSwitchBreaksBatch();
     TestCacheWithoutChangeRebuildsNothing();
     TestCacheRebuildsOnlyDirtyNode();
+    TestCacheUpdatesSameSizeInPlace();
     TestCacheHandlesNodeSizeChange();
+    TestCacheCommitsMultipleStructuralChangesTogether();
+    TestCacheBuilderFailureDoesNotPublishPartialUpdate();
+    TestBuildIntoReusesStorageAndClearsData();
+    TestBuildIntoPreservesPaintOrder();
 
     std::printf("RenderList: %d checks, %d falhas\n", run, failed);
     return failed == 0 ? 0 : 1;

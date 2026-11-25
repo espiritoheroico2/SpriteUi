@@ -24,6 +24,7 @@ e não têm linha própria de comportamento; estão na última tabela.
 | MenuBar | `include/SpriteUi/Elements/MenuBar.hpp`, `include/SpriteUi/Widgets/Menu.hpp` | `src/Elements/MenuBar.cpp`, `Widgets/Menu.cpp` (modelo) | Barra de menus com cascata, atalhos alinhados à direita, Alt ativa, Esc fecha um nível. | parcial | SpriteUI.MenuBar, SpriteUI.Menu | elem-06-barra-de-menus.png | `FindShortcut` só devolve o caminho; quem executa a ação é o chamador. |
 | Image e ImageButton | `include/SpriteUi/Elements/Image.hpp` | `src/Elements/Image.cpp` | Imagem com UV limitado, modos esticar, conter e preencher, marcador magenta com X se a textura faltar; botão de imagem com estados. | pronto | SpriteUI.Image | elem-07-imagem.png | Nine-slice só coberto por teste (9 regiões), sem impressão. |
 | Graph (linha e histograma) | `include/SpriteUi/Elements/Graph.hpp` | `src/Elements/Graph.cpp` | Gráfico de linha ou histograma sobre anel de tamanho fixo; NaN fora da escala é pulado; custo pela largura. | pronto | SpriteUI.Graph | elem-08-grafico.png | Rótulos de valor são desenhados pelo chamador (áreas nas margens são fornecidas). |
+| Moldura de janela (WindowFrame) | `include/SpriteUi/Widgets/WindowFrame.hpp`, `WindowFramePaint.hpp`, `WindowFrameTheme.hpp` | `src/Widgets/WindowFrame.cpp`, `WindowFramePaint.cpp`, `WindowFrameTheme.cpp` | Moldura com barra, botões, aba, raio, rolagem e itens; tema único ligado aos presets. | pronto | SpriteUI.WindowFrame | - | Sem impressão própria. |
 
 ## Elementos anteriores
 
