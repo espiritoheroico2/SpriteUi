@@ -5,8 +5,10 @@
 #include "SpriteUi/Elements/Window.hpp"
 #include "SpriteUi/Widgets/DockInteraction.hpp"
 #include "SpriteUi/Widgets/Widgets.hpp"
+#include "SpriteUi/Behavior/UxPrimitives.hpp"
 #include "SpriteUi/Core/DrawOrder.hpp"
 #include "SpriteUi/Input/InputRouter.hpp"
+#include "SpriteUi/Input/PointerSession.hpp"
 #include "SpriteUi/Layout/LayoutBridge.hpp"
 #include "SpriteUi/Layout/LayoutTree.hpp"
 #include "SpriteUi/Rendering/DrawList.hpp"
@@ -281,6 +283,152 @@ void TestWindowGripIsOnlyLeftIcon() {
     CHECK(!grip.Contains({100.0f, 10.0f}));
 }
 
+// Etapa 0: SDF arredondado no hit-test, pointerEventsNone, stopsPropagation, lock de hover e clip no release.
+void TestEtapa0HitTestSdfAndPointerEventsNone() {
+    current = "TestEtapa0HitTestSdfAndPointerEventsNone";
+    HitTarget rounded;
+    rounded.handle = UIHandle{10, 1};
+    rounded.localSize = {100.0f, 100.0f};
+    rounded.cornerRadius = 20.0f;
+    rounded.paintOrder = 1;
+
+    HitTarget overlay;
+    overlay.handle = UIHandle{11, 1};
+    overlay.localSize = {100.0f, 100.0f};
+    overlay.paintOrder = 2;
+    overlay.pointerEventsNone = true;
+
+    const std::vector<HitTarget> targets{rounded, overlay};
+    // Canto (2, 2) esta dentro do AABB, mas fora do SDF do raio 20 -> nenhum alvo acertado.
+    CHECK(!UIEventRouter::TopmostAt(targets, {2.0f, 2.0f}).IsValid());
+    // Centro (50, 50) passa pelo overlay com pointerEventsNone e acerta rounded.
+    CHECK(UIEventRouter::TopmostAt(targets, {50.0f, 50.0f}) == rounded.handle);
+}
+
+void TestEtapa0StopsPropagationHoverLockAndClipRelease() {
+    current = "TestEtapa0StopsPropagationHoverLockAndClipRelease";
+    HitTarget parent;
+    parent.handle = UIHandle{20, 1};
+    parent.localSize = {200.0f, 100.0f};
+    parent.paintOrder = 1;
+
+    HitTarget child;
+    child.handle = UIHandle{21, 1};
+    child.parent = parent.handle;
+    child.localSize = {80.0f, 80.0f};
+    child.paintOrder = 2;
+    child.stopsPropagation = true;
+    child.clipEnabled = true;
+    child.clipRectLogical = {{0.0f, 0.0f}, {60.0f, 80.0f}};
+
+    HitTarget other;
+    other.handle = UIHandle{22, 1};
+    other.localToScreen.tx = 110.0f;
+    other.localSize = {80.0f, 80.0f};
+    other.paintOrder = 3;
+
+    const std::vector<HitTarget> targets{parent, child, other};
+    UIEventRouter router;
+    // Frame 1: PointerDown no child nao sobe para parent por stopsPropagation=true.
+    const auto downEvents = router.Process(Snap({30.0f, 30.0f}, 1, true, true, false), targets);
+    bool childDown = false;
+    bool parentHit = false;
+    for (const UIEvent& e : downEvents) {
+        if (e.target == child.handle && e.type == UIEventType::PointerDown) childDown = true;
+        if (e.target == parent.handle) parentHit = true;
+    }
+    CHECK(childDown);
+    CHECK(!parentHit);
+    CHECK(router.GetState().capturedEntity == child.handle);
+
+    // Frame 2: Drag sobre other nao dispara PointerEnter nele enquanto capture esta ativo.
+    const auto moveEvents = router.Process(Snap({130.0f, 30.0f}, 2, true, false, false), targets);
+    bool otherEntered = false;
+    for (const UIEvent& e : moveEvents) {
+        if (e.target == other.handle && e.type == UIEventType::PointerEnter) otherEntered = true;
+    }
+    CHECK(!otherEntered);
+    CHECK(router.GetState().hoveredEntity == child.handle);
+
+    // Frame 3: Release dentro do localSize de child (x=70), mas fora de clipRectLogical (w=60) nao gera Click.
+    const auto upEvents = router.Process(Snap({70.0f, 30.0f}, 3, false, false, true), targets);
+    bool gotUp = false;
+    bool gotClick = false;
+    for (const UIEvent& e : upEvents) {
+        if (e.target == child.handle && e.type == UIEventType::PointerUp) gotUp = true;
+        if (e.target == child.handle && e.type == UIEventType::Click) gotClick = true;
+    }
+    CHECK(gotUp);
+    CHECK(!gotClick);
+    CHECK(!router.GetState().capturedEntity.IsValid());
+}
+
+// Etapa 5: SafeTriangle, FocusTrap, RovingTabIndex, PointerSession + LayerPressArbitrator e FocusVisualBridge.
+void TestEtapa5InputAndFocusPrimitives() {
+    current = "TestEtapa5InputAndFocusPrimitives";
+
+    Behavior::SafeTriangle tri;
+    tri.itemRect = {{0.0f, 0.0f}, {100.0f, 24.0f}};
+    tri.submenuRect = {{104.0f, 0.0f}, {120.0f, 100.0f}};
+    tri.pointerStart = {50.0f, 12.0f};
+    tri.pointerNow = {95.0f, 40.0f};
+    CHECK(tri.IsInsideTriangle());
+    CHECK(!tri.IsInsideTriangle({50.0f, 80.0f}));
+
+    Behavior::FocusTrap trap;
+    const UIHandle prior{50, 1};
+    const UIHandle f1{51, 1};
+    const UIHandle f2{52, 1};
+    trap.PushScope({f1, f2}, prior);
+    CHECK(trap.IsActive());
+    CHECK(trap.Next(f1, false) == f2);
+    CHECK(trap.Next(f2, false) == f1);
+    CHECK(trap.Next(f1, true) == f2);
+    CHECK(trap.PopScope() == prior);
+    CHECK(!trap.IsActive());
+
+    Behavior::RovingTabIndex roving;
+    const Behavior::RovingItem items[] = {
+        {UIHandle{60, 1}, true},
+        {UIHandle{61, 1}, false},
+        {UIHandle{62, 1}, true}
+    };
+    CHECK(roving.MoveNext(items) == 2);
+    CHECK(roving.MovePrev(items) == 0);
+
+    PointerSession session;
+    const UIHandle dragged{70, 1};
+    session.BeginPress(dragged, {20.0f, 20.0f});
+    CHECK(session.IsCaptured());
+    CHECK(!session.UpdateMove({22.0f, 20.0f}, true));
+    CHECK(!session.IsDragging());
+    CHECK(!session.UpdateMove({25.0f, 20.0f}, true));
+    CHECK(session.IsDragging());
+    CHECK(session.EndPress() == dragged);
+    CHECK(!session.IsCaptured());
+
+    LayerPressArbitrator arb;
+    CHECK(!arb.LowerLayerMaySee(LayerPhase::Down, 0, true));
+    CHECK(!arb.LowerLayerMaySee(LayerPhase::Move, 0, false));
+    CHECK(!arb.LowerLayerMaySee(LayerPhase::Up, 0, false));
+    CHECK(arb.LowerLayerMaySee(LayerPhase::Down, 0, false));
+    CHECK(arb.LowerLayerMaySee(LayerPhase::Up, 0, true));
+
+    Behavior::FocusVisualBridge focusBridge;
+    const UIHandle navA{80, 1};
+    const UIHandle navB{81, 1};
+    const UIFocusCandidate cands[] = {
+        {navA, {{0.0f, 0.0f}, {80.0f, 24.0f}}, true, true, true, 0},
+        {navB, {{0.0f, 30.0f}, {80.0f, 24.0f}}, true, true, true, 1}
+    };
+    focusBridge.NotifyKeyboardNav(navA);
+    CHECK(focusBridge.IsFocusRingVisible(navA));
+    (void)focusBridge.NotifyKeyboardNav(UINavigationCommand::Down, cands);
+    CHECK(focusBridge.IsFocusRingVisible(navB));
+    focusBridge.NotifyPointerInput();
+    CHECK(!focusBridge.IsFocusRingVisible(navB));
+}
+
 } // namespace
 
 int main() {
@@ -295,6 +443,9 @@ int main() {
     TestTopmostAtMatchesClickRule();
     TestDockedWindowNeedsUndockThreshold();
     TestWindowGripIsOnlyLeftIcon();
+    TestEtapa0HitTestSdfAndPointerEventsNone();
+    TestEtapa0StopsPropagationHoverLockAndClipRelease();
+    TestEtapa5InputAndFocusPrimitives();
     std::printf("layers and input: %d/%d checks passed\n", run - failed, run);
     return failed == 0 ? 0 : 1;
 }

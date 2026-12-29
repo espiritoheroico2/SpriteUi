@@ -14,10 +14,15 @@ option(SPRITEUI_WITH_TEXT_STB "Build the optional stb_truetype glyph atlas (Spri
 add_library(SpriteUI
     src/Input/InputRouter.cpp
     src/Input/MultiPointerRouter.cpp
+    src/Input/PanelInputSession.cpp
     src/Input/SpatialNavigation.cpp
     src/Animation/ToonMotion.cpp
+    src/Animation/Spring.cpp
+    src/Core/ColorMix.cpp
+    src/Layout/LayoutPatterns.cpp
     src/Rendering/DrawList.cpp
     src/Rendering/NineSlice.cpp
+    src/Rendering/ShapeDrawBuilder.cpp
     src/Layout/Layout.cpp
     src/Layout/LayoutTree.cpp
     src/Layout/LayoutBridge.cpp
@@ -59,6 +64,8 @@ add_library(SpriteUI
     src/Widgets/Tooltip.cpp
     src/Widgets/Modal.cpp
     src/Widgets/ColorPicker.cpp
+    src/Widgets/Toolbar.cpp
+    src/Widgets/ToolLayoutShell.cpp
     src/Widgets/ProgressBar.cpp
     src/Widgets/TextArea.cpp
     src/Widgets/DragDrop.cpp
@@ -282,6 +289,11 @@ if(SPRITEUI_BUILD_TESTS)
     target_link_libraries(spriteui_layers_input_tests PRIVATE SpriteUi::SpriteUI)
     add_test(NAME SpriteUI.LayersAndInput COMMAND spriteui_layers_input_tests)
 
+    # Sessao de roteamento entre paineis, popups, modais e captura por PointerId (PanelInputSession.hpp).
+    add_executable(spriteui_panel_input_session_tests tests/test_panel_input_session.cpp)
+    target_link_libraries(spriteui_panel_input_session_tests PRIVATE SpriteUi::SpriteUI)
+    add_test(NAME SpriteUI.PanelInputSession COMMAND spriteui_panel_input_session_tests)
+
     # Camada L4 (campo de texto): edicao, selecao, UTF-8, desfazer e persistencia do texto.
     add_executable(spriteui_text_edit_tests tests/test_text_edit.cpp)
     target_link_libraries(spriteui_text_edit_tests PRIVATE SpriteUi::SpriteUI)
@@ -291,6 +303,11 @@ if(SPRITEUI_BUILD_TESTS)
     add_executable(spriteui_text_field_tests tests/test_text_field.cpp)
     target_link_libraries(spriteui_text_field_tests PRIVATE SpriteUi::SpriteUI)
     add_test(NAME SpriteUI.TextField COMMAND spriteui_text_field_tests)
+
+    # Portais (dropdown, menu, tooltip, modal): abrir, fechar, ordem das camadas e posicao do popover.
+    add_executable(spriteui_portal_tests tests/test_portal.cpp)
+    target_link_libraries(spriteui_portal_tests PRIVATE SpriteUi::SpriteUI)
+    add_test(NAME SpriteUI.Portal COMMAND spriteui_portal_tests)
 
     # Base de elementos (Element, ElementTree): geometria da caixa, ancoras, min/max e handles da arvore.
     add_executable(spriteui_element_tests tests/test_elements.cpp)
@@ -353,6 +370,20 @@ if(SPRITEUI_BUILD_TESTS)
     add_executable(spriteui_controls_tests tests/test_controls.cpp)
     target_link_libraries(spriteui_controls_tests PRIVATE SpriteUi::SpriteUI)
     add_test(NAME SpriteUI.Controls COMMAND spriteui_controls_tests)
+
+    # Mistura OKLab (Core/ColorMix.hpp) e mola amortecida (Animation/Spring.hpp).
+    add_executable(spriteui_color_contrast_tests tests/test_color_contrast.cpp)
+    target_link_libraries(spriteui_color_contrast_tests PRIVATE SpriteUi::SpriteUI)
+    add_test(NAME SpriteUI.ColorContrast COMMAND spriteui_color_contrast_tests)
+
+    add_executable(spriteui_color_mix_tests tests/test_color_mix.cpp)
+    target_include_directories(spriteui_color_mix_tests PRIVATE tests)
+    target_link_libraries(spriteui_color_mix_tests PRIVATE SpriteUi::SpriteUI)
+    add_test(NAME SpriteUI.ColorMix COMMAND spriteui_color_mix_tests)
+    add_executable(spriteui_spring_tests tests/test_spring.cpp)
+    target_include_directories(spriteui_spring_tests PRIVATE tests)
+    target_link_libraries(spriteui_spring_tests PRIVATE SpriteUi::SpriteUI)
+    add_test(NAME SpriteUI.Spring COMMAND spriteui_spring_tests)
 
     # Presets de estilo (StylePresets.hpp): Classic, Modern e Effects. Forma e paleta separadas.
     add_executable(spriteui_style_preset_tests tests/test_style_presets.cpp)
@@ -424,6 +455,26 @@ if(SPRITEUI_BUILD_TESTS)
     target_link_libraries(spriteui_window_frame_tests PRIVATE SpriteUi::SpriteUI)
     add_test(NAME SpriteUI.WindowFrame COMMAND spriteui_window_frame_tests)
 
+    # Moldura estendida e host agnostico (WindowChromeHost.hpp): ajuda, resize por bordas, FitTitle e dock/float.
+    add_executable(spriteui_window_chrome_host_tests tests/test_window_chrome_host.cpp)
+    target_link_libraries(spriteui_window_chrome_host_tests PRIVATE SpriteUi::SpriteUI)
+    add_test(NAME SpriteUI.WindowChromeHost COMMAND spriteui_window_chrome_host_tests)
+
+    # Paletas, fade suave, contraste WCAG AA e escala composta (ThemePalette.hpp, UIScale.hpp).
+    add_executable(spriteui_theme_palette_tests tests/test_theme_palette.cpp)
+    target_link_libraries(spriteui_theme_palette_tests PRIVATE SpriteUi::SpriteUI)
+    add_test(NAME SpriteUI.ThemePalette COMMAND spriteui_theme_palette_tests)
+
+    # Casca 4-zonas (ToolLayoutShell.hpp) e linha de botoes (ToolbarRowLayout).
+    add_executable(spriteui_tool_layout_shell_tests tests/test_tool_layout_shell.cpp)
+    target_link_libraries(spriteui_tool_layout_shell_tests PRIVATE SpriteUi::SpriteUI)
+    add_test(NAME SpriteUI.ToolLayoutShell COMMAND spriteui_tool_layout_shell_tests)
+
+    # ShapeList, ShapeDrawBuilder (fontScale) e TextLayoutCache (invalidacao e LRU).
+    add_executable(spriteui_shape_draw_and_cache_tests tests/test_shape_draw_and_cache.cpp)
+    target_link_libraries(spriteui_shape_draw_and_cache_tests PRIVATE SpriteUi::SpriteUI)
+    add_test(NAME SpriteUI.ShapeDrawAndCache COMMAND spriteui_shape_draw_and_cache_tests)
+
     # Barra de menus (MenuBar.hpp): cascata, Escape por nivel, Alt, atraso de submenu, atalhos e rolagem.
     add_executable(spriteui_menu_bar_tests tests/test_menu_bar.cpp)
     target_link_libraries(spriteui_menu_bar_tests PRIVATE SpriteUi::SpriteUI)
@@ -448,6 +499,11 @@ if(SPRITEUI_BUILD_TESTS)
     add_executable(spriteui_color_picker_tests tests/test_color_picker.cpp)
     target_link_libraries(spriteui_color_picker_tests PRIVATE SpriteUi::SpriteUI)
     add_test(NAME SpriteUI.ColorPicker COMMAND spriteui_color_picker_tests)
+
+    # Barra de ferramentas (Toolbar.hpp): orientacao, selecao exclusiva, itens desabilitados, hit-test e itens.
+    add_executable(spriteui_toolbar_tests tests/test_toolbar.cpp)
+    target_link_libraries(spriteui_toolbar_tests PRIVATE SpriteUi::SpriteUI)
+    add_test(NAME SpriteUI.Toolbar COMMAND spriteui_toolbar_tests)
 
     # Barra de progresso e separador (ProgressBar.hpp, Separator.hpp): faixa, valor, preenchimento e linha centrada.
     add_executable(spriteui_progress_tests tests/test_progress_separator.cpp)
@@ -477,6 +533,14 @@ if(SPRITEUI_BUILD_TESTS)
     add_executable(spriteui_render_list_tests tests/test_render_list.cpp)
     target_link_libraries(spriteui_render_list_tests PRIVATE SpriteUi::SpriteUI)
     add_test(NAME SpriteUI.RenderList COMMAND spriteui_render_list_tests)
+
+    add_executable(spriteui_evolution_stages_tests tests/test_evolution_stages.cpp)
+    target_link_libraries(spriteui_evolution_stages_tests PRIVATE SpriteUi::SpriteUI)
+    add_test(NAME SpriteUI.EvolutionStages COMMAND spriteui_evolution_stages_tests)
+
+    add_executable(spriteui_anim_registry_tests tests/test_anim_registry.cpp)
+    target_link_libraries(spriteui_anim_registry_tests PRIVATE SpriteUi::SpriteUI)
+    add_test(NAME SpriteUI.AnimRegistry COMMAND spriteui_anim_registry_tests)
 
     # Demonstracao visual dos componentes novos (tests/Visual/ComponentsShowcase.cpp): cinco cenas em PNG com
     # checagem de pixels, pelo renderizador de software do harness.

@@ -20,15 +20,18 @@ const Vec4& HeaderColor(const WindowFrameState& state, const WindowFrameColors& 
     return state.active ? colors.headerActive : colors.headerInactive;
 }
 
-// Cabecalho com cantos de cima arredondados e cantos de baixo retos. Desenha o retangulo arredondado e depois
-// uma faixa reta de raio de altura no fundo, que cobre os cantos de baixo.
+// Cabecalho com cantos de cima arredondados e cantos de baixo retos em 1 unica primitiva (sem double-blending).
 void AppendHeader(UIHandle owner, Rect header, float radius, Vec4 color, float zOrder, std::uint64_t& paint,
                   std::vector<Rendering::UIRenderItem>& out) {
     const float r = WindowFrameCornerRadius(header, radius);
+    const std::size_t before = out.size();
     Elements::AppendFill(owner, header, r, color, Rendering::NoClipIndex, zOrder, paint, out);
-    if (r <= 0.0f) return;
-    const Rect squareBottom{{header.position.x, header.position.y + header.size.y - r}, {header.size.x, r}};
-    Elements::AppendFill(owner, squareBottom, 0.0f, color, Rendering::NoClipIndex, zOrder, paint, out);
+    if (r > 0.0f && out.size() > before) {
+        out.back().cornerRadii[0] = r;
+        out.back().cornerRadii[1] = r;
+        out.back().cornerRadii[2] = 0.0f;
+        out.back().cornerRadii[3] = 0.0f;
+    }
 }
 
 // Traco de um botao: linha para minimizar, X para fechar.
@@ -73,6 +76,14 @@ std::vector<Rendering::UIRenderItem> BuildWindowFrameItems(UIHandle owner, Rect 
     const float innerRadius = std::max(0.0f, radius - metrics.borderWidth);
     const Rect header = Inset(WindowFrameHeader(frame, metrics, state.docked), metrics.borderWidth);
     AppendHeader(owner, header, innerRadius, HeaderColor(state, colors), zOrder, paint, out);
+
+    if (metrics.showHelpButton) {
+        const Rect help = WindowFrameHelpRect(frame, metrics, state.docked);
+        if (help.size.x > 0.0f) {
+            Elements::AppendFill(owner, help, 0.5f * help.size.x, colors.helpBubble,
+                                 Rendering::NoClipIndex, zOrder, paint, out);
+        }
+    }
 
     for (WindowFrameButton kind : {WindowFrameButton::Minimize, WindowFrameButton::Close}) {
         const Rect button = WindowFrameButtonRect(frame, metrics, state.docked, kind);

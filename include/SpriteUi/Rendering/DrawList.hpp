@@ -3,6 +3,7 @@
 #include "SpriteUi/Core/Handle.hpp"
 #include "SpriteUi/Core/Transform2D.hpp"
 #include "SpriteUi/Rendering/SpriteInstanceGPU.hpp"
+#include "SpriteUi/Rendering/UIPrimitiveGPU.hpp"
 
 #include <cstdint>
 #include <span>
@@ -24,12 +25,17 @@ struct UIRenderItem {
 
     std::uint32_t textureSlice = WhiteTextureSlice;
     std::uint32_t materialIndex = 0;
-    std::uint32_t clipIndex = 0xFFFFFFFFu;
+    std::uint32_t clipIndex = NoClipIndex;
     std::uint32_t flags = 0;
 
     // Corner radius in logical pixels, used when flags has FlagRoundedPanel. Packed into the
     // reserved slot SpriteInstanceGPU::transformRow1[3]. Negative values are treated as 0.
     float cornerRadius = 0.0f;
+    // Per-corner radii (TL, TR, BR, BL) + border/gradient for the Uber-SDF pipeline.
+    float cornerRadii[4]{0.0f, 0.0f, 0.0f, 0.0f};
+    float borderWidth = 0.0f;
+    Vec4 borderColor{0.0f, 0.0f, 0.0f, 0.0f};
+    Vec4 fillColor1{0.0f, 0.0f, 0.0f, 0.0f};
 
     std::int32_t layer = 0;
     float zOrder = 0.0f;
@@ -43,8 +49,6 @@ struct ClipRectGPU {
     float maxX = 0.0f;
     float maxY = 0.0f;
 };
-
-inline constexpr std::uint32_t NoClipIndex = 0xFFFFFFFFu;
 
 struct ClipNode {
     ClipRectGPU rect{};
@@ -67,7 +71,7 @@ struct DrawBatch {
     std::uint32_t instanceCount = 0;
     std::uint32_t textureSlice = WhiteTextureSlice;
     std::uint32_t materialIndex = 0;
-    std::uint32_t clipIndex = 0xFFFFFFFFu;
+    std::uint32_t clipIndex = NoClipIndex;
     std::uint32_t flags = 0;
 };
 
@@ -76,6 +80,9 @@ struct FramePacket {
     std::vector<SpriteInstanceGPU> instances;
     std::vector<DrawBatch> batches;
     std::vector<ClipRectGPU> clipRects;
+    std::vector<UIPrimitiveGPU> uberPrimitives;
+    // clipVolumes[0] e o neutro; clipVolumes[i + 1] corresponde a clipRects[i].
+    std::vector<ClipVolumeGPU> clipVolumes;
 };
 
 struct ExtractionStats {

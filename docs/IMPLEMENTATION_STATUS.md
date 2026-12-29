@@ -1,5 +1,7 @@
 # Estado da implementação — SpriteUI 0.6.0 (verificado em 09/11/2026)
 
+> **Nota (22/12/2026):** depois desta verificação, o editor da ToolEngine removeu o ImGui e passou a usar o SpriteUI em toda a interface. As linhas sobre essa migração estão desatualizadas.
+
 O CMake declara a versão 0.6.0; isso não significa que uma release esteja publicada. O núcleo C++20 segue independente de ECS/RHI. A arquitetura planejada não deve ser confundida com integrações já entregues.
 
 ## Correções de Formatação, Estrutura e Insuficiência de Código
@@ -83,6 +85,8 @@ Fase 4, renderização e integração:
   - Alinhamento transversal Stretch/Start/Center/End.
   - `BuildClipHierarchy` com interseção hierárquica pai/filho.
   - `LayoutSceneBridge`: conversão automática da `LayoutTree` em lista plana de `HitTarget`, `UIRenderItem` e hierarquia de `ClipNode`.
+  - Ajuda responsiva em `Patterns` (`Breakpoint`, `BreakpointFromWidth`, `GridColumnCount`, `ShouldUseRow`): só decisão, com guardas para largura negativa/não finita, zero filhos e cast float→inteiro. Testado em `SpriteUI.LayoutPatterns`.
+  - Mistura de cor em OKLab (`MixOklabPremultiplied`/`MixOklabStraight`, `MixPalettes`), mola amortecida (`Animation::SpringState`), easings `EaseInQuad`/`EaseOutCubic`/`EaseOutBack` e `StyleKind::Minimal`. Testados em `SpriteUI.ColorMix`, `SpriteUI.Spring`, `SpriteUI.StylePresets` e `SpriteUI.CoreTests`. Sem tema global; valores novos de enum só no fim.
 
 - **Widgets e Controle de Janela:**
   - `UISliderComponent` (domínio numérico, step e proteção contra largura zero).
