@@ -3,6 +3,7 @@
 #include "SpriteUi/Elements/PointerGuard.hpp"
 #include "SpriteUi/Elements/Window.hpp"
 #include "SpriteUi/Layout/Layout.hpp"
+#include "SpriteUi/Rendering/DrawList.hpp"
 #include "SpriteUi/Widgets/DragDrop.hpp"
 #include "SpriteUi/Widgets/ScrollBar.hpp"
 #include "SpriteUi/Widgets/Tooltip.hpp"
@@ -151,6 +152,36 @@ void TestWindowTitleBarInnerRadius() {
     CHECK(clamped.size() >= 2 && Near(clamped[1].cornerRadius, 0.0f));
 }
 
+void TestSelectiveExtractionTarget() {
+    Rendering::UIRenderItem item{};
+    item.handle = UIHandle{42, 1};
+    item.layout.resolvedPosition = {10.0f, 20.0f};
+    item.layout.resolvedSize = {120.0f, 40.0f};
+    item.layout.visible = true;
+    item.tintPremultipliedLinear = {1.0f, 1.0f, 1.0f, 1.0f};
+    item.clipIndex = Rendering::NoClipIndex;
+    item.visible = true;
+
+    const std::vector<Rendering::UIRenderItem> items{item};
+    const Rendering::RenderExtractor extractor;
+    Rendering::FramePacket packet;
+    Rendering::ExtractionStats stats{};
+
+    extractor.BuildInto(packet, 1, items, &stats, {}, nullptr, Rendering::ExtractionTarget::Both);
+    CHECK(packet.instances.size() == 1 && packet.uberPrimitives.size() == 1);
+    CHECK(stats.submittedItems == 1 && Rendering::IsFramePacketValid(packet));
+
+    extractor.BuildInto(packet, 2, items, &stats, {}, nullptr, Rendering::ExtractionTarget::UberPrimitives);
+    CHECK(packet.instances.empty() && !packet.uberPrimitives.empty());
+    CHECK(packet.uberPrimitives.size() == 1 && stats.submittedItems == 1);
+    CHECK(Rendering::IsFramePacketValid(packet));
+
+    extractor.BuildInto(packet, 3, items, &stats, {}, nullptr, Rendering::ExtractionTarget::LegacyInstances);
+    CHECK(!packet.instances.empty() && packet.uberPrimitives.empty());
+    CHECK(packet.instances.size() == 1 && stats.submittedItems == 1);
+    CHECK(Rendering::IsFramePacketValid(packet));
+}
+
 } // namespace
 
 int main() {
@@ -161,6 +192,7 @@ int main() {
     TestLayoutAnchor9();
     TestTooltipMoveSlopAndSuppress();
     TestWindowTitleBarInnerRadius();
+    TestSelectiveExtractionTarget();
     std::printf("SpriteUI Upstream 099 tests: %d checks, %d falhas\n", run, failed);
     return failed ? 1 : 0;
 }
